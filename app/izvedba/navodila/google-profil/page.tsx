@@ -312,7 +312,7 @@ export default async function GoogleProfileGuide() {
           <Checks
             items={[
               <>
-                <B>Na vsako oceno odgovori v 2 delovnih dneh</B>, tudi na tiste brez besedila.
+                <B>Na vsako oceno odgovori v 48 urah</B>, tudi na tiste brez besedila.
               </>,
               <>
                 <B>Pozitivne:</B> zahvala, nekaj osebnega iz ocene, naravno omeni storitev. Ne kopiraj istega odgovora.
