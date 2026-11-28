@@ -31,7 +31,7 @@ function Row({ a }: { a: A }) {
           </option>
         ))}
       </select>
-      <input name="method" defaultValue={a.method || ""} className="input py-1.5" placeholder="npr. upravitelj na info@mrpicked.eu" />
+      <input name="method" defaultValue={a.method || ""} className="input py-1.5" placeholder="npr. agencijska skupina 5157542909" />
       <input name="note" defaultValue={a.note || ""} className="input py-1.5" placeholder="opomba" />
       <div className="flex items-center gap-2">
         <button className="btn-secondary py-1.5" disabled={busy}>
@@ -49,8 +49,9 @@ export default function AccessList({ clientId, rows }: { clientId: string; rows:
   return (
     <div className="space-y-4">
       <p className="text-sm text-black/55">
-        Gesel ne hranimo in jih ne sprejemamo. Stranka nas povsod doda kot upravitelja (info@mrpicked.eu). Ko je dostop do Google
-        profila odobren, stranka preide v Izhodišče.
+        Gesel ne hranimo in jih ne sprejemamo. Google profil: stranka doda našo agencijsko skupino (ID 5157542909) ali odobri našo prošnjo,
+        postopek je v <a href="/izvedba/navodila/google-profil#dostop" className="underline">Navodila → Google profil</a>. Drugje nas doda kot upravitelja. Ko je dostop do
+        Google profila odobren, stranka preide v Izhodišče.
       </p>
       <div className="card divide-y divide-black/5">
         {rows.map((a) => (

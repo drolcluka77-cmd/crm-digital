@@ -3,7 +3,7 @@ import { getSettings } from "@/lib/settings";
 import { unreadCount } from "@/lib/notifications";
 import { ROLE_LABEL } from "@/lib/constants";
 import Sidebar, { type NavSection } from "@/components/Sidebar";
-import { GridIcon, UsersIcon, MailIcon, SettingsIcon, ChartIcon } from "@/components/icons";
+import { GridIcon, UsersIcon, MailIcon, SettingsIcon, ChartIcon, FileIcon } from "@/components/icons";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { DELIVERY_ROLE_LABEL } from "@/lib/geo-labels";
 
@@ -18,6 +18,7 @@ export default async function IzvedbaLayout({ children }: { children: React.Reac
       items: [
         { href: "/izvedba", label: staff ? "Naloge" : "Moje naloge", icon: <GridIcon className={ic} /> },
         { href: "/izvedba/stranke", label: "Stranke", icon: <UsersIcon className={ic} /> },
+        { href: "/izvedba/navodila", label: "Navodila", icon: <FileIcon className={ic} /> },
         ...(staff ? [] : [{ href: "/izvedba/obvestila", label: "Obvestila", icon: <MailIcon className={ic} />, badge: unread }]),
       ],
     },

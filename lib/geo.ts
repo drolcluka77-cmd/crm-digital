@@ -47,7 +47,7 @@ export const DEFAULT_GEO_TEMPLATES: Tpl[] = [
     packages: ALL,
     title: "Zahtevaj dostope: Google profil, spletna stran, Bing, Apple, Facebook",
     description:
-      "Stranko prosi, da nas doda kot upravitelja (info@mrpicked.eu). Gesel ne sprejemamo.\nVsak dostop zabeleži v zavihku Dostopi.",
+      "Google profil: stranki pošlji navodilo (ID naše skupine 5157542909) ali pošlji prošnjo iz Upravitelja profila podjetja. Postopek: Navodila → Google profil.\nDrugje (spletna stran, Bing, Apple, Facebook) nas stranka doda kot upravitelja. Gesel ne sprejemamo.\nVsak dostop zabeleži v zavihku Dostopi.",
     phase: "START",
     dueDay: 3,
   },
@@ -418,6 +418,18 @@ export async function ensureGeoTemplates() {
   }
   if (all.length > 0 && !all.some((t) => asStrings(t.packages).includes("ADDON_LEAD_ENGINE"))) {
     await prisma.geoTaskTemplate.createMany({ data: DEFAULT_LEAD_TEMPLATES.map((t, i) => tplRow(t, 450 + i)) });
+  }
+  // 28 Nov 2026: access goes through the Mr. Picked agency group instead of info@mrpicked.eu.
+  const accessTpl = DEFAULT_GEO_TEMPLATES.find((t) => t.key === "access");
+  if (accessTpl?.description) {
+    await prisma.geoTaskTemplate.updateMany({
+      where: { key: "access", description: { contains: "(info@mrpicked.eu)" } },
+      data: { description: accessTpl.description },
+    });
+    await prisma.geoTask.updateMany({
+      where: { key: "access", description: { contains: "(info@mrpicked.eu)" }, status: { notIn: ["DONE", "NOT_POSSIBLE"] } },
+      data: { description: accessTpl.description },
+    });
   }
   if (all.length > 0) return;
   await prisma.geoTaskTemplate.createMany({

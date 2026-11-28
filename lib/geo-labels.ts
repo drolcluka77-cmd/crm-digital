@@ -530,3 +530,13 @@ export const IMPORT_OFFER_STATUS_LABEL: Record<string, string> = {
   REJECTED: "Zavrnjen",
 };
 export const IMPORT_CURRENCIES = ["USD", "EUR", "CNY"] as const;
+
+/** Mr. Picked agency in Google Business Profile Manager (organization on info@mrpicked.eu). */
+export const GBP_AGENCY = {
+  orgName: "Mr Picked",
+  orgEmail: "info@mrpicked.eu",
+  groupName: "Mr. Picked stranke",
+  groupId: "5157542909",
+  userGroup: "GEO asistenti",
+  clientPdf: "/navodila/Mr-Picked-Google-profil-upravitelj.pdf",
+};
