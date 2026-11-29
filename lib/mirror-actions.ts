@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
-import { categoryProblem, runMirror, type MirrorKind, type MirrorSummary } from "@/lib/ai-mirror";
+import { categoryProblem, engineList, runMirror, type MirrorContext, type MirrorKind, type MirrorSummary } from "@/lib/ai-mirror";
 import { saveMeasurement } from "@/lib/geo-actions";
 import { asCard } from "@/lib/geo";
 
@@ -12,7 +12,8 @@ const s = (fd: FormData, k: string, max = 200) => String(fd.get(k) ?? "").trim()
 /** Start a run from the form (seller or delivery). Returns the run id; the run itself takes 20 s – 1 min. */
 export async function startMirror(fd: FormData): Promise<{ id?: string; error?: string }> {
   const user = await requireUser();
-  const kind: MirrorKind = s(fd, "kind") === "FULL" ? "FULL" : "QUICK";
+  const k = s(fd, "kind");
+  const kind: MirrorKind = k === "DEEP" ? "DEEP" : k === "FULL" ? "FULL" : "QUICK";
   const customerId = s(fd, "customerId", 40) || null;
   const geoClientId = s(fd, "geoClientId", 40) || null;
   let company = s(fd, "company", 120);
@@ -21,7 +22,8 @@ export async function startMirror(fd: FormData): Promise<{ id?: string; error?: 
   let website = s(fd, "website", 200) || null;
   let phone = s(fd, "phone", 40) || null;
   let address = s(fd, "address", 200) || null;
-  let extraQueries = s(fd, "queries", 1500)
+  let context: MirrorContext | undefined;
+  let extraQueries = s(fd, "queries", 3000)
     .split("\n")
     .map((x) => x.trim())
     .filter(Boolean);
@@ -44,14 +46,25 @@ export async function startMirror(fd: FormData): Promise<{ id?: string; error?: 
     phone = phone || card.phone || null;
     address = address || [card.address, card.postalCode, card.city].filter(Boolean).join(", ") || null;
     category = category || card.primaryCategory || "";
-    if (!extraQueries.length) extraQueries = [...(card.aiQuestions || []), ...(card.keySearches || [])].filter(Boolean);
+    // Own questions = the card's AI questions; key searches are keywords, so they only guide the generated questions.
+    if (!extraQueries.length) extraQueries = (card.aiQuestions || []).filter(Boolean);
+    context = {
+      services: (card.services || []).map((x: any) => [x?.name, x?.price].filter(Boolean).join(" ")).filter(Boolean),
+      description: card.description,
+      extraCategories: card.extraCategories,
+      area: card.areaServed,
+      specialties: [card.specialties, card.cuisine, card.amenities].filter(Boolean).join("; ") || undefined,
+      priceRange: card.priceRange,
+      keySearches: (card.keySearches || []).filter(Boolean),
+    };
   }
+  if (kind === "DEEP" && !geoClientId) return { error: "Polna meritev je samo za stranke Mr. Picked v izvedbi." };
   if (!company || !city || !category) return { error: "Vpišite ime podjetja, kraj in dejavnost." };
   const bad = categoryProblem(category, company, website);
   if (bad) return { error: bad };
 
   try {
-    const id = await runMirror({ kind, company, city, category, website, phone, address, extraQueries, customerId, geoClientId }, user);
+    const id = await runMirror({ kind, company, city, category, website, phone, address, extraQueries, customerId, geoClientId, context }, user);
     if (customerId) revalidatePath(`/crm/customers/${customerId}`);
     revalidatePath("/crm/mirror");
     return { id };
@@ -77,7 +90,8 @@ export async function saveMirrorAsMeasurement(runId: string, month: number, mapR
   if (r.score !== null) fd.set("score", String(r.score));
   fd.set("mapRanks", String(mapRanks || "").slice(0, 2000));
   fd.set("wrongFacts", (sum.wrongFacts || []).join("\n"));
-  fd.set("note", `AI Mirror (${new Date(r.createdAt).toLocaleDateString("sl-SI")}): ChatGPT + Gemini, ${r.answersCount ?? 0} odgovorov.`);
+  const engines = Array.from(new Set(((r.answers as any[]) || []).map((a) => a.engine)));
+  fd.set("note", `AI Mirror (${new Date(r.createdAt).toLocaleDateString("sl-SI")}): ${engineList(engines)}, ${r.answersCount ?? 0} odgovorov.`);
   const res = await saveMeasurement(g.id, fd);
   if (res?.error) return res;
   const m = await prisma.geoMeasurement.findFirst({ where: { clientId: g.id }, orderBy: { createdAt: "desc" } });

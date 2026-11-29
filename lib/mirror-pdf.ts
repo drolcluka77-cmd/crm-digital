@@ -2,7 +2,7 @@ import path from "path";
 import { readFile } from "fs/promises";
 import { PDFDocument, PDFFont, PDFPage, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
-import type { MirrorAnswer, MirrorSummary } from "@/lib/ai-mirror";
+import { ENGINE_LABEL, engineList, type MirrorAnswer, type MirrorSummary } from "@/lib/ai-mirror";
 
 /** Client-facing AI Mirror report (A4, Slovenian). */
 
@@ -108,7 +108,7 @@ export async function renderMirrorPdf(r: MirrorPdfInput): Promise<Uint8Array> {
   const ex = M + fontBold.widthOfTextAtSize(`${score.toLocaleString("sl-SI")} %`, 40) + 18;
   page.drawText("AI vidnost", { x: ex, y: y + 22, size: 11, font: fontBold, color: INK });
   for (const [i, l] of wrap(
-    `Ko smo ChatGPT in Gemini vprašali po ponudnikih za »${r.category}« v kraju ${r.city}, sta vas omenila v ${r.mentions ?? 0} od ${r.answersCount ?? 0} odgovorov.`,
+    `Ko smo ${engineList(Array.from(new Set(r.answers.map((a) => a.engine))))} vprašali po ponudnikih za »${r.category}« v kraju ${r.city}, so vas omenili v ${r.mentions ?? 0} od ${r.answersCount ?? 0} odgovorov.`,
     font,
     10,
     W - M - ex
@@ -118,26 +118,34 @@ export async function renderMirrorPdf(r: MirrorPdfInput): Promise<Uint8Array> {
 
   // Per engine
   const engines = Array.from(new Set(r.answers.map((a) => a.engine)));
-  const label = (e: string) => (e === "chatgpt" ? "ChatGPT" : "Gemini");
+  const label = (e: string) => ENGINE_LABEL[e] || e;
+  const bw = (W - 2 * M - 12 * (engines.length - 1)) / Math.max(1, engines.length);
+  const small = engines.length > 2;
   const disc = r.answers.filter((a) => a.kind === "discovery" && !a.error);
   let x = M;
   for (const e of engines) {
     const d = disc.filter((a) => a.engine === e);
     const hits = d.filter((a) => a.mentioned);
     const best = hits.map((a) => a.position).filter((p): p is number => !!p).sort((a, b) => a - b)[0];
-    const known = r.summary.brand?.[e as "chatgpt" | "gemini"];
-    page.drawRectangle({ x, y: y - 46, width: (W - 2 * M - 12) / 2, height: 58, borderColor: LINE, borderWidth: 0.8 });
+    const known = r.summary.brand?.[e as keyof typeof r.summary.brand];
+    page.drawRectangle({ x, y: y - 46, width: bw, height: 58, borderColor: LINE, borderWidth: 0.8 });
     page.drawText(label(e), { x: x + 12, y: y - 6, size: 11, font: fontBold, color: INK });
-    page.drawText(clean(`Omenjeni v ${hits.length} od ${d.length} odgovorov${best ? ` · najvišje ${best}. mesto` : ""}`), { x: x + 12, y: y - 22, size: 9.5, font, color: INK });
+    page.drawText(clean(small ? `${hits.length}/${d.length} odgovorov${best ? ` · najvišje ${best}.` : ""}` : `Omenjeni v ${hits.length} od ${d.length} odgovorov${best ? ` · najvišje ${best}. mesto` : ""}`), {
+      x: x + 12,
+      y: y - 22,
+      size: small ? 8.5 : 9.5,
+      font,
+      color: INK,
+    });
     if (known)
       page.drawText(known === "known" ? "Vaše podjetje pozna pravilno" : known === "wrong" ? "O vas navaja napačne podatke" : "Vašega podjetja ne pozna", {
         x: x + 12,
         y: y - 37,
-        size: 9,
+        size: small ? 8 : 9,
         font,
         color: known === "known" ? GREEN : known === "wrong" ? AMBER : RED,
       });
-    x += (W - 2 * M + 12) / 2;
+    x += bw + 12;
   }
   y -= 70;
 
@@ -147,12 +155,13 @@ export async function renderMirrorPdf(r: MirrorPdfInput): Promise<Uint8Array> {
   }
 
   // Questions table
-  heading("Kaj smo vprašali in kaj sta odgovorila");
+  heading("Kaj smo vprašali in kaj so odgovorili");
   const qs = Array.from(new Set(r.answers.map((a) => a.q)));
-  const colQ = W - 2 * M - 2 * 92;
+  const cw = engines.length > 2 ? 78 : 92;
+  const colQ = W - 2 * M - engines.length * cw;
   need(20);
   text("Vprašanje", M, 8.5, fontBold, GREY);
-  engines.forEach((e, i) => text(label(e), M + colQ + 10 + i * 92, 8.5, fontBold, GREY));
+  engines.forEach((e, i) => text(label(e), M + colQ + 10 + i * cw, 8.5, fontBold, GREY));
   y -= 14;
   for (const q of qs) {
     const lines = wrap(q, font, 9, colQ);
@@ -165,7 +174,7 @@ export async function renderMirrorPdf(r: MirrorPdfInput): Promise<Uint8Array> {
     engines.forEach((e, i) => {
       const a = r.answers.find((z) => z.q === q && z.engine === e);
       const t = !a || a.error ? "—" : a.mentioned ? (a.position && a.kind === "discovery" ? `${a.position}. mesto` : "omenjeni") : "ni omembe";
-      page.drawText(t, { x: M + colQ + 10 + i * 92, y: top, size: 9, font: fontBold, color: !a || a.error ? GREY : a.mentioned ? GREEN : RED });
+      page.drawText(t, { x: M + colQ + 10 + i * cw, y: top, size: 9, font: fontBold, color: !a || a.error ? GREY : a.mentioned ? GREEN : RED });
     });
     y -= 4;
     page.drawLine({ start: { x: M, y: y + 2 }, end: { x: W - M, y: y + 2 }, thickness: 0.4, color: LINE });
@@ -205,7 +214,7 @@ export async function renderMirrorPdf(r: MirrorPdfInput): Promise<Uint8Array> {
   // Footer on every page
   const pages = doc.getPages();
   pages.forEach((p, i) => {
-    const note = `Metoda: ${r.answers.length} odgovorov ChatGPT in Gemini s spletnim iskanjem, ${r.createdAt.toLocaleDateString("sl-SI")}. AI odgovori se lahko razlikujejo od iskanja do iskanja.`;
+    const note = `Metoda: ${r.answers.length} odgovorov (${engineList(engines)}) s spletnim iskanjem, ${r.createdAt.toLocaleDateString("sl-SI")}. AI odgovori se lahko razlikujejo od iskanja do iskanja.`;
     p.drawText(clean(note), { x: M, y: 28, size: 7.5, font, color: GREY });
     const right = `${r.companyName} · ${i + 1}/${pages.length}`;
     p.drawText(clean(right), { x: W - M - font.widthOfTextAtSize(clean(right), 7.5), y: 16, size: 7.5, font, color: GREY });

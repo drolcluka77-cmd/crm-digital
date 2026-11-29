@@ -24,16 +24,16 @@ export default function MirrorForm({
 }: {
   prefill?: MirrorPrefill;
   basePath: string; // where results live, e.g. "/crm/mirror"
-  budget: { quickLeft: number; fullLeft: number; monthEur: number; limitEur: number; engines: string[] };
+  budget: { quickLeft: number; fullLeft: number; deepLeft?: number; monthEur: number; limitEur: number; engines: string[]; deepEngines?: string[] };
   compact?: boolean;
 }) {
   const router = useRouter();
-  const [busy, setBusy] = useState<null | "QUICK" | "FULL">(null);
+  const [busy, setBusy] = useState<null | "QUICK" | "FULL" | "DEEP">(null);
   const [error, setError] = useState<string | null>(null);
   const [showQueries, setShowQueries] = useState(false);
   const delivery = !!prefill.geoClientId;
 
-  async function go(kind: "QUICK" | "FULL", form: HTMLFormElement) {
+  async function go(kind: "QUICK" | "FULL" | "DEEP", form: HTMLFormElement) {
     if (!form.reportValidity()) return;
     setBusy(kind);
     setError(null);
@@ -91,14 +91,14 @@ export default function MirrorForm({
       {!compact && (
         <div>
           <button type="button" className="text-xs text-brand-600 underline" onClick={() => setShowQueries((v) => !v)}>
-            {showQueries ? "Skrij" : "Dodaj"} lastna vprašanja (samo celovita analiza)
+            {showQueries ? "Skrij" : "Dodaj"} lastna vprašanja (celovita analiza{delivery ? " in polna meritev" : ""})
           </button>
           {showQueries && (
             <textarea
               name="queries"
               rows={3}
               className="input mt-2"
-              placeholder={delivery ? "Prazno = vprašanja iz kartice stranke (AI vprašanja in ključna iskanja)" : "Eno vprašanje na vrstico, največ 4, npr.: Kje v Kamniku jem dobro domačo hrano ob nedeljah?"}
+              placeholder={delivery ? "Prazno = AI vprašanja iz kartice stranke. Ostala vprašanja AI napiše sam iz kartice." : "Eno vprašanje na vrstico, največ 4, npr.: Kje v Kamniku jem dobro domačo hrano ob nedeljah?"}
             />
           )}
         </div>
@@ -109,14 +109,21 @@ export default function MirrorForm({
             {busy === "QUICK" ? "Sprašujem ChatGPT in Gemini … (≈ 30 s)" : "⚡ Hiter pregled"}
           </button>
         )}
-        <button type="button" className={delivery ? "btn-primary" : "btn-secondary"} disabled={!!busy || budget.fullLeft <= 0} onClick={(e) => go("FULL", e.currentTarget.form!)}>
-          {busy === "FULL" ? "Analiziram … (≈ 1 min)" : delivery ? "Izmeri z AI Mirror" : "Celovita analiza"}
+        {delivery && (
+          <button type="button" className="btn-primary" disabled={!!busy || (budget.deepLeft ?? 0) <= 0} onClick={(e) => go("DEEP", e.currentTarget.form!)}>
+            {busy === "DEEP" ? "Pripravljam vprašanja …" : "Polna meritev: 30 vprašanj, 6 jezikov"}
+          </button>
+        )}
+        <button type="button" className="btn-secondary" disabled={!!busy || budget.fullLeft <= 0} onClick={(e) => go("FULL", e.currentTarget.form!)}>
+          {busy === "FULL" ? "Analiziram … (≈ 1 min)" : delivery ? "Krajša meritev (10)" : "Celovita analiza"}
         </button>
         {error && <span className="text-sm text-rose-600">{error}</span>}
       </div>
       <p className="text-xs text-black/45">
-        {delivery ? "" : `Hiter pregled: 3 vprašanja, med klicem (še ${budget.quickLeft} danes). `}
-        Celovita analiza: do 10 vprašanj, konkurenti, napačni podatki{delivery ? "" : " in točke za sestanek"} (še {budget.fullLeft} danes).
+        {delivery
+          ? `Polna meritev: 28 vprašanj strank v 6 jezikih + poznavanje podjetja in podatki, ${(budget.deepEngines || budget.engines).join(" + ")}, teče v ozadju 3–5 min (še ${budget.deepLeft ?? 0} danes). Za primerjavo skozi mesece uporablja ista vprašanja kot prva polna meritev. `
+          : `Hiter pregled: 3 vprašanja, med klicem (še ${budget.quickLeft} danes). `}
+        {delivery ? "Krajša meritev" : "Celovita analiza"}: 8 vprašanj, ki jih AI napiše za to podjetje, konkurenti, napačni podatki{delivery ? "" : " in točke za sestanek"} (še {budget.fullLeft} danes).
         {" "}Uporablja {budget.engines.join(" + ")} s spletnim iskanjem. Ta mesec porabljeno {budget.monthEur.toLocaleString("sl-SI")} € od {budget.limitEur} €.
       </p>
     </form>

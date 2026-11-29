@@ -1002,7 +1002,7 @@ model GeoLog {
 // AI Mirror: what ChatGPT and Gemini answer about a business (QUICK during a call, FULL before a meeting / as a measurement).
 model AiMirrorRun {
   id           String   @id @default(cuid())
-  kind         String // QUICK | FULL
+  kind         String // QUICK | FULL | DEEP
   status       String   @default("RUNNING") // RUNNING | DONE | FAILED
   company      String
   city         String

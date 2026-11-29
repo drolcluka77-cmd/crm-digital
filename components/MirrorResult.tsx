@@ -1,4 +1,5 @@
 import type { MirrorAnswer, MirrorSummary } from "@/lib/ai-mirror";
+import AutoRefresh from "@/components/AutoRefresh";
 
 export type MirrorRunView = {
   id: string;
@@ -18,7 +19,9 @@ export type MirrorRunView = {
   summary: MirrorSummary;
 };
 
-const ENGINE: Record<string, string> = { chatgpt: "ChatGPT", gemini: "Gemini" };
+const ENGINE: Record<string, string> = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", claude: "Claude" };
+const KIND: Record<string, string> = { QUICK: "Hiter pregled", FULL: "Celovita analiza", DEEP: "Polna meritev" };
+const LANG: Record<string, string> = { sl: "slovenščina", en: "angleščina", de: "nemščina", it: "italijanščina", hr: "hrvaščina", hu: "madžarščina" };
 const BRAND: Record<string, { t: string; cls: string }> = {
   known: { t: "pozna podjetje", cls: "text-emerald-700" },
   unknown: { t: "podjetja ne pozna", cls: "text-rose-600" },
@@ -37,7 +40,18 @@ const plain = (t: string) =>
 export default function MirrorResult({ run }: { run: MirrorRunView }) {
   if (run.status === "FAILED")
     return <div className="card p-5 text-sm text-rose-700">Analiza ni uspela: {run.error || "neznana napaka"}</div>;
-  if (run.status !== "DONE") return <div className="card p-5 text-sm text-black/60">Analiza še teče … osvežite stran čez nekaj sekund.</div>;
+  if (run.status !== "DONE") {
+    const stale = Date.now() - new Date(run.createdAt).getTime() > 20 * 60_000;
+    if (stale) return <div className="card p-5 text-sm text-rose-700">Analiza se ni zaključila (strežnik se je vmes verjetno ponovno zagnal). Zaženite jo znova.</div>;
+    return (
+      <div className="card p-5 text-sm text-black/60">
+        <AutoRefresh seconds={8} />
+        {run.kind === "DEEP"
+          ? "Polna meritev teče v ozadju (3–5 minut). Stran se osvežuje sama, lahko pa jo zaprete in se vrnete kasneje."
+          : "Analiza še teče … stran se osvežuje sama."}
+      </div>
+    );
+  }
 
   const s = run.summary || ({} as MirrorSummary);
   const disc = run.answers.filter((a) => a.kind === "discovery" && !a.error);
@@ -48,6 +62,11 @@ export default function MirrorResult({ run }: { run: MirrorRunView }) {
     const best = hits.map((a) => a.position).filter((p): p is number => !!p).sort((a, b) => a - b)[0] ?? null;
     return { e, n: d.length, hits: hits.length, best };
   });
+  const langs = Array.from(new Set(disc.map((a) => a.lang).filter((x): x is string => !!x)));
+  const byLang = langs.map((lang) => {
+    const d = disc.filter((a) => a.lang === lang);
+    return { lang, n: d.length, hits: d.filter((a) => a.mentioned).length };
+  });
   const score = run.score ?? 0;
   const tone = score >= 50 ? "text-emerald-700" : score >= 20 ? "text-amber-700" : "text-rose-600";
 
@@ -56,7 +75,7 @@ export default function MirrorResult({ run }: { run: MirrorRunView }) {
       <div className="card p-5">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <div className="text-xs uppercase tracking-wide text-black/40">{run.kind === "FULL" ? "Celovita analiza" : "Hiter pregled"} · {run.company}, {run.city}</div>
+            <div className="text-xs uppercase tracking-wide text-black/40">{KIND[run.kind] || run.kind} · {run.company}, {run.city}</div>
             <div className={`text-4xl font-semibold mt-1 ${tone}`}>{run.score ?? 0} %</div>
             <div className="text-sm text-black/60">
               AI vidnost: omenjeni v {run.mentions ?? 0} od {run.answersCount ?? 0} odgovorov na »{run.category}«
@@ -75,6 +94,16 @@ export default function MirrorResult({ run }: { run: MirrorRunView }) {
           </div>
         </div>
         {s.summary && <p className="mt-4 text-sm leading-relaxed">{s.summary}</p>}
+        {byLang.length > 1 && (
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+            <span className="text-black/45">Po jezikih:</span>
+            {byLang.map((l) => (
+              <span key={l.lang}>
+                {LANG[l.lang] || l.lang} <b>{l.hits}/{l.n}</b>
+              </span>
+            ))}
+          </div>
+        )}
         <div className="mt-4 print:hidden">
           <a href={`/api/mirror/${run.id}/pdf`} target="_blank" rel="noreferrer" className="btn-secondary py-1.5 inline-flex">
             PDF za stranko
@@ -133,7 +162,10 @@ export default function MirrorResult({ run }: { run: MirrorRunView }) {
                 {a.error ? "napaka" : a.mentioned ? (a.position && a.kind === "discovery" ? `${a.position}. mesto` : "omenjeni") : "ni omembe"}
               </span>
               <span className="shrink-0 w-16 text-black/50">{ENGINE[a.engine]}</span>
-              <span className="flex-1">{a.q}</span>
+              <span className="flex-1">
+                {a.q}
+                {a.lang && a.lang !== "sl" && <span className="ml-2 text-[11px] uppercase text-black/40">{a.lang}</span>}
+              </span>
             </summary>
             <div className="mt-2 ml-0 sm:ml-[6.5rem] text-sm whitespace-pre-line text-black/75">{a.error || plain(a.text)}</div>
             {a.sources.length > 0 && (

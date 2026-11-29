@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { mirrorBudget, mirrorEngines } from "@/lib/ai-mirror";
+import { ENGINE_LABEL, mirrorBudget, mirrorEngines } from "@/lib/ai-mirror";
 import MirrorForm from "@/components/MirrorForm";
 
 export default async function MirrorHome({
@@ -37,7 +37,7 @@ export default async function MirrorHome({
       </div>
       <MirrorForm
         basePath={basePath}
-        budget={{ ...budget, engines: mirrorEngines().map((e) => (e === "chatgpt" ? "ChatGPT" : "Gemini")) }}
+        budget={{ ...budget, engines: mirrorEngines("FULL").map((e) => ENGINE_LABEL[e]) }}
         prefill={
           customer
             ? { company: customer.company || customer.name, city: customer.city, website: customer.website, phone: customer.phone, customerId: customer.id }
@@ -63,7 +63,7 @@ export default async function MirrorHome({
                   </Link>
                   <span className="text-black/40"> · {r.city}{everyone && r.userName ? ` · ${r.userName}` : ""}</span>
                 </td>
-                <td className="px-3 py-2.5">{r.kind === "FULL" ? "Celovita" : "Hiter"}</td>
+                <td className="px-3 py-2.5">{r.kind === "DEEP" ? "Polna meritev" : r.kind === "FULL" ? "Celovita" : "Hiter"}</td>
                 <td className="px-3 py-2.5">{r.status === "DONE" ? `${r.score ?? 0} %` : r.status === "FAILED" ? "napaka" : "teče …"}</td>
                 <td className="px-3 py-2.5 text-black/50">{r.createdAt.toLocaleString("sl-SI", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</td>
               </tr>

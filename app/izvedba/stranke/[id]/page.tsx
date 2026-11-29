@@ -35,7 +35,7 @@ import AccessList from "./AccessList";
 import Measurements from "./Measurements";
 import OffersTab from "./OffersTab";
 import MirrorForm from "@/components/MirrorForm";
-import { mirrorBudget, mirrorEngines } from "@/lib/ai-mirror";
+import { ENGINE_LABEL, mirrorBudget, mirrorEngines } from "@/lib/ai-mirror";
 import CodeTab from "./CodeTab";
 import { bingConfigured, googleConfigured, verificationMetaTags, type WebmasterState } from "@/lib/webmaster";
 import AdminControls from "./AdminControls";
@@ -300,12 +300,16 @@ export default async function GeoClientPage({ params, searchParams }: { params: 
           <div>
             <div className="font-semibold mb-1">AI Mirror — samodejna meritev</div>
             <p className="text-sm text-black/55 mb-3">
-              Vpraša ChatGPT in Gemini (s spletnim iskanjem) ista vprašanja kot ob izhodišču in prešteje omembe. Rezultat pregledaš in shraniš kot meritev.
+              Vpraša AI asistente (s spletnim iskanjem) ista vprašanja kot ob izhodišču in prešteje omembe. Za plačljive stranke uporabi polno meritev (30 vprašanj, 6 jezikov, 3 AI). Rezultat pregledaš in shraniš kot meritev.
             </p>
             <MirrorForm
               basePath="/izvedba/mirror"
               compact
-              budget={{ ...(await mirrorBudget(user.id)), engines: mirrorEngines().map((e) => (e === "chatgpt" ? "ChatGPT" : "Gemini")) }}
+              budget={{
+                ...(await mirrorBudget(user.id)),
+                engines: mirrorEngines("FULL").map((e) => ENGINE_LABEL[e]),
+                deepEngines: mirrorEngines("DEEP").map((e) => ENGINE_LABEL[e]),
+              }}
               prefill={{ company: c.company, city: card.city, category: card.primaryCategory, website: card.website, phone: card.phone, geoClientId: c.id }}
             />
           </div>

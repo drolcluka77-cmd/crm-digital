@@ -4,8 +4,11 @@ import { prisma } from "@/lib/prisma";
  * AI Mirror — what ChatGPT and Gemini tell customers about a local business.
  *
  *   QUICK — during a call: 3 questions × 2 engines (≈ 20–40 s, ≈ 0,03–0,06 €).
- *   FULL  — before a meeting or as a Mr. Picked measurement: up to 10 questions × 2 engines,
- *           plus a fact check and talking points (≈ 1 min, ≈ 0,15–0,30 €).
+ *   FULL  — before a meeting: 8 discovery questions written for the business (+ brand and facts) × 2 engines,
+ *           plus a fact check and talking points (≈ 1 min, ≈ 0,10–0,20 €).
+ *   DEEP  — Mr. Picked measurement for paying clients: 28 discovery questions in 6 languages + brand + facts,
+ *           × 3 engines (ChatGPT, Gemini, and Perplexity with PERPLEXITY_API_KEY or else Claude with ANTHROPIC_API_KEY);
+ *           runs in the background (≈ 3–5 min, ≈ 0,5–1 €). The first run's questions are reused every month.
  *
  * Both engines answer with live web search (ChatGPT web search, Gemini grounding with Google Search),
  * because that is what people see today. A cheap model without search then reads the answers and lists
@@ -16,10 +19,18 @@ import { prisma } from "@/lib/prisma";
  * (default 25), AI_MIRROR_DAILY_QUICK (default 30 per person), AI_MIRROR_DAILY_FULL (default 6 per person).
  */
 
-export type MirrorKind = "QUICK" | "FULL";
-export type MirrorEngine = "chatgpt" | "gemini";
+export type MirrorKind = "QUICK" | "FULL" | "DEEP";
+export type MirrorEngine = "chatgpt" | "gemini" | "perplexity" | "claude";
 export type MirrorQueryKind = "discovery" | "brand" | "facts";
-export type MirrorQuery = { q: string; kind: MirrorQueryKind };
+/** lang: ISO code of the question; intent: what kind of customer need it represents (for reports). */
+export type MirrorQuery = { q: string; kind: MirrorQueryKind; lang?: string; intent?: string };
+
+export const ENGINE_LABEL: Record<string, string> = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", claude: "Claude" };
+export const KIND_LABEL: Record<string, string> = { QUICK: "Hiter pregled", FULL: "Celovita analiza", DEEP: "Polna meritev" };
+export const engineList = (engines: string[]) => {
+  const n = engines.map((e) => ENGINE_LABEL[e] || e);
+  return n.length > 1 ? `${n.slice(0, -1).join(", ")} in ${n[n.length - 1]}` : n[0] || "";
+};
 
 export type MirrorAnswer = {
   engine: MirrorEngine;
@@ -30,6 +41,8 @@ export type MirrorAnswer = {
   mentioned: boolean;
   position: number | null; // place in the answer's list, when the answer is a list
   siteCited: boolean;
+  lang?: string;
+  intent?: string;
   error?: string;
 };
 
@@ -52,6 +65,20 @@ export type MirrorInput = {
   extraQueries?: string[];
   customerId?: string | null;
   geoClientId?: string | null;
+  /** What we know about the business (from the company card): helps write realistic customer questions. */
+  context?: MirrorContext;
+};
+
+export type MirrorContext = {
+  services?: string[];
+  description?: string;
+  extraCategories?: string;
+  area?: string;
+  specialties?: string;
+  priceRange?: string;
+  audience?: string;
+  competitors?: string[];
+  keySearches?: string[];
 };
 
 // Models get retired; when the configured one is gone we pick the newest small one the account offers.
@@ -97,12 +124,27 @@ const PRICE = {
 };
 const geminiCallEur = () => Number(process.env.AI_MIRROR_GEMINI_CALL_EUR || PRICE.geminiSearchCall) || 0;
 
-export function mirrorEngines(): MirrorEngine[] {
+/** QUICK and FULL ask ChatGPT and Gemini; DEEP (paid clients) adds a third assistant: Perplexity, else Claude. */
+export function mirrorEngines(kind: MirrorKind = "FULL"): MirrorEngine[] {
   const e: MirrorEngine[] = [];
   if (process.env.OPENAI_API_KEY) e.push("chatgpt");
   if (process.env.GEMINI_API_KEY) e.push("gemini");
+  if (kind === "DEEP") {
+    if (process.env.PERPLEXITY_API_KEY) e.push("perplexity");
+    else if (process.env.ANTHROPIC_API_KEY) e.push("claude");
+  }
   return e;
 }
+
+/** Languages of a DEEP measurement (the site promises 6) and how many discovery questions each gets (28 in total). */
+export const DEEP_LANGS: { code: string; name: string; n: number }[] = [
+  { code: "sl", name: "slovenščina", n: 16 },
+  { code: "en", name: "angleščina", n: 4 },
+  { code: "de", name: "nemščina", n: 2 },
+  { code: "it", name: "italijanščina", n: 2 },
+  { code: "hr", name: "hrvaščina", n: 2 },
+  { code: "hu", name: "madžarščina", n: 2 },
+];
 
 // ─── Questions ────────────────────────────────────────────────────────────
 
@@ -133,8 +175,8 @@ export function buildQueries(input: Pick<MirrorInput, "kind" | "company" | "city
   const t = (i: number) => terms[i % terms.length] || input.category.trim();
   const brand: MirrorQuery = { q: `Kaj veš o podjetju ${company} (${city})? Kaj ponujajo in kakšna so mnenja strank?`, kind: "brand" };
   const quick: MirrorQuery[] = [
-    { q: `Kaj priporočaš za ${t(0)} v kraju ${city}? Naštej nekaj konkretnih ponudnikov z imeni.`, kind: "discovery" },
-    { q: `Iščem ${t(1)} v bližini kraja ${city}. Koga mi priporočaš in zakaj?`, kind: "discovery" },
+    { q: `Iščem dober ${t(0)} v kraju ${city}. Kam naj grem? Naštej nekaj konkretnih ponudnikov.`, kind: "discovery" },
+    { q: `Kdo je v kraju ${city} in okolici najbolj priporočljiv za ${t(1)}? Zanima me, zakaj ravno oni.`, kind: "discovery" },
     brand,
   ];
   if (input.kind === "QUICK") return quick;
@@ -157,6 +199,107 @@ export function buildQueries(input: Pick<MirrorInput, "kind" | "company" | "city
     brand,
     { q: `Kakšen je naslov, telefon, spletna stran in delovni čas podjetja ${company} v kraju ${city}?`, kind: "facts" },
   ];
+}
+
+/**
+ * Realistic customer questions, written by a model that understands what AI visibility means: people don't type
+ * keywords into ChatGPT, they describe a need, a situation and constraints ("odprto v nedeljo", "s parkiriščem",
+ * "za skupino 12 ljudi"). A business is visible when it is the answer to those. Falls back to the templates.
+ */
+async function generateQueries(
+  input: MirrorInput,
+  plan: { code: string; name: string; n: number }[],
+  own: string[]
+): Promise<MirrorQuery[] | null> {
+  if (!process.env.OPENAI_API_KEY) return null;
+  const c = input.context || {};
+  const facts = [
+    `Dejavnost (kaj stranke iščejo): ${input.category}`,
+    c.extraCategories ? `Dodatne kategorije: ${c.extraCategories}` : null,
+    `Kraj: ${input.city}${c.area ? `; območje: ${c.area}` : ""}`,
+    input.address ? `Naslov: ${input.address}` : null,
+    c.services?.length ? `Storitve / ponudba: ${c.services.slice(0, 15).join("; ")}` : null,
+    c.specialties ? `Posebnosti: ${c.specialties}` : null,
+    c.priceRange ? `Cenovni razred: ${c.priceRange}` : null,
+    c.audience ? `Tipične stranke: ${c.audience}` : null,
+    c.keySearches?.length ? `Ključna iskanja (samo za navdih, ne prepisuj jih dobesedno): ${c.keySearches.slice(0, 10).join("; ")}` : null,
+    c.description ? `Opis: ${c.description.slice(0, 700)}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const total = plan.reduce((a, p) => a + p.n, 0);
+  const prompt =
+    `Pripravljaš merjenje »AI vidnosti« lokalnega podjetja: kako pogosto ga ChatGPT, Gemini in podobni asistenti priporočijo, ko jih ljudje vprašajo za pomoč.\n\n` +
+    `PODJETJE (ime namerno ni navedeno):\n${facts}\n\n` +
+    `Napiši ${total} vprašanj, kot bi jih resnični ljudje napisali v ChatGPT, ko potrebujejo to, kar podjetje ponuja.\n` +
+    `Razporeditev jezikov: ${plan.map((p) => `${p.n} × ${p.name} (${p.code})`).join(", ")}.\n\n` +
+    `Kako dobra vprašanja razmišljajo:\n` +
+    `- Človek opiše POTREBO ali SITUACIJO, ne ključne besede (»avto mi pušča olje, kam v Kamniku na hitro?«, ne »avtoservis Kamnik«).\n` +
+    `- Pokrij različne namene: splošno iskanje; konkretna storitev ali izdelek iz ponudbe; težava, ki jo podjetje reši; ` +
+    `okoliščine (čas, nujnost, odprto ob vikendih, blizu znane točke v kraju, parkiranje, dostop); za koga (družina, par, podjetje, turist, starejši); ` +
+    `primerjava in izbira (najbolje ocenjen, zanesljiv, ugoden, kakovosten); priložnost (rojstni dan, poslovno kosilo, prvi obisk).\n` +
+    `- Vsako vprašanje mora biti takšno, da bi bilo to podjetje upravičeno med odgovori. Ne sprašuj po stvareh, ki jih podjetje ne ponuja.\n` +
+    `- Vsako vprašanje omeni kraj ali bližnjo okolico, da je odgovor lokalen.\n` +
+    `- Tuji jeziki: tako, kot vpraša turist ali tujec, ki je v kraju ali ga načrtuje obiskati; naravno v tem jeziku, ne dobesedni prevod.\n` +
+    `- Različne dolžine in slogi (kratko, pogovorno, podrobno). Brez ponavljanja iste misli.\n` +
+    `- Nikoli ne omeni imena podjetja, spletne strani ali konkretnih konkurentov.\n` +
+    (own.length ? `- Ta vprašanja so že izbrana, ne podvajaj jih: ${own.join(" | ")}\n` : "") +
+    `\nVrni JSON: {"questions":[{"q":"vprašanje","lang":"sl","intent":"splošno|storitev|težava|okoliščine|za koga|izbira|priložnost"}]}`;
+  try {
+    const res = await withTimeout(40_000, (signal) =>
+      fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        signal,
+        headers: { "content-type": "application/json", authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+        body: JSON.stringify({
+          model: EXTRACT_MODEL(),
+          response_format: { type: "json_object" },
+          temperature: 0.7,
+          max_tokens: 3500,
+          messages: [{ role: "user", content: prompt }],
+        }),
+        cache: "no-store",
+      })
+    );
+    if (!res.ok) return null;
+    const j = await res.json();
+    const p = JSON.parse(j.choices?.[0]?.message?.content || "{}");
+    const seen = new Set(own.map(fold));
+    const out: MirrorQuery[] = [];
+    for (const x of Array.isArray(p.questions) ? p.questions : []) {
+      const q = String(x?.q || "").trim().slice(0, 300);
+      if (q.length < 12 || seen.has(fold(q)) || mentions(q, input.company, input.website)) continue;
+      seen.add(fold(q));
+      out.push({ q, kind: "discovery", lang: String(x.lang || "sl").slice(0, 5), intent: String(x.intent || "").slice(0, 30) || undefined });
+    }
+    return out.length >= Math.ceil(total * 0.6) ? out.slice(0, total) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The question set for a run: QUICK = templates; FULL = 8 discovery (own + generated); DEEP = 28 discovery in 6 languages. */
+export async function queriesFor(input: MirrorInput): Promise<MirrorQuery[]> {
+  if (input.kind === "QUICK") return buildQueries(input);
+  const own = (input.extraQueries || []).map((q) => q.trim()).filter(Boolean);
+  const ownQ = (max: number) =>
+    own.slice(0, max).map((q): MirrorQuery => ({ q, kind: mentions(q, input.company) ? "brand" : "discovery", lang: "sl", intent: "lastno" }));
+  const tail: MirrorQuery[] = [
+    { q: `Kaj veš o podjetju ${input.company} (${input.city})? Kaj ponujajo in kakšna so mnenja strank?`, kind: "brand", lang: "sl" },
+    { q: `Kakšen je naslov, telefon, spletna stran in delovni čas podjetja ${input.company} v kraju ${input.city}?`, kind: "facts", lang: "sl" },
+  ];
+  if (input.kind === "FULL") {
+    const mine = ownQ(4);
+    const gen = await generateQueries(input, [{ code: "sl", name: "slovenščina", n: 7 - mine.length }, { code: "en", name: "angleščina", n: 1 }], own);
+    if (!gen) return buildQueries(input);
+    return [...mine, ...gen].slice(0, 8).concat(tail);
+  }
+  // DEEP: up to 8 of the client's own questions (card: AI questions, key searches) count towards Slovenian.
+  const mine = ownQ(8);
+  const plan = DEEP_LANGS.map((l) => (l.code === "sl" ? { ...l, n: l.n - mine.filter((m) => m.kind === "discovery").length } : l));
+  const gen = await generateQueries(input, plan, own);
+  const base = gen || buildQueries({ ...input, kind: "FULL" }).filter((q) => q.kind === "discovery");
+  return [...mine, ...base].slice(0, 28).concat(tail);
 }
 
 // ─── Matching ─────────────────────────────────────────────────────────────
@@ -310,6 +453,90 @@ async function askGemini(q: string): Promise<Raw> {
   return { text, sources: dedupe(sources), cost };
 }
 
+async function askPerplexity(q: string): Promise<Raw> {
+  const res = await withTimeout(60_000, (signal) =>
+    fetch("https://api.perplexity.ai/chat/completions", {
+      method: "POST",
+      signal,
+      headers: { "content-type": "application/json", authorization: `Bearer ${process.env.PERPLEXITY_API_KEY}` },
+      body: JSON.stringify({
+        model: process.env.AI_MIRROR_PERPLEXITY_MODEL || "sonar",
+        max_tokens: 600,
+        messages: [
+          { role: "system", content: SYSTEM },
+          { role: "user", content: q },
+        ],
+      }),
+      cache: "no-store",
+    })
+  );
+  if (!res.ok) throw new Error(`Perplexity ${res.status}: ${(await res.text()).slice(0, 180)}`);
+  const j = await res.json();
+  const text = String(j.choices?.[0]?.message?.content || "").trim();
+  const sources: Raw["sources"] = [
+    ...(Array.isArray(j.search_results) ? j.search_results.map((r: any) => ({ url: String(r.url), title: r.title ? String(r.title) : undefined })) : []),
+    ...(Array.isArray(j.citations) ? j.citations.map((u: any) => ({ url: String(u) })) : []),
+  ].filter((x) => x.url.startsWith("http"));
+  const u = j.usage || {};
+  const cost = Number(u.cost?.total_cost) || 0.005 + ((u.prompt_tokens || 0) + (u.completion_tokens || 0)) * (1 / 1e6);
+  return { text, sources: dedupe(sources), cost };
+}
+
+let claudePicked: string | null = null;
+let claudeLookup: Promise<string | null> | null = null;
+const CLAUDE_MODEL = () => claudePicked || process.env.AI_MIRROR_CLAUDE_MODEL || "claude-haiku-5-5";
+
+async function newestClaudeHaiku(): Promise<string | null> {
+  const r = await fetch("https://api.anthropic.com/v1/models?limit=100", {
+    headers: { "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01" },
+    cache: "no-store",
+  }).catch(() => null);
+  if (!r?.ok) return null;
+  const ids: string[] = ((await r.json()).data || []).map((m: any) => String(m.id));
+  return ids.find((id) => id.includes("haiku")) || null; // the API lists newest first
+}
+
+async function askClaude(q: string, city: string): Promise<Raw> {
+  const call = () =>
+    withTimeout(75_000, (signal) =>
+      fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        signal,
+        headers: { "content-type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY!, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({
+          model: CLAUDE_MODEL(),
+          max_tokens: 700,
+          system: SYSTEM,
+          messages: [{ role: "user", content: q }],
+          tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 2, user_location: { type: "approximate", city, country: "SI" } }],
+        }),
+        cache: "no-store",
+      })
+    );
+  let res = await call();
+  if (res.status === 404) {
+    claudeLookup = claudeLookup || newestClaudeHaiku();
+    const m = await claudeLookup;
+    if (m && m !== claudePicked) claudePicked = m;
+    if (m) res = await call();
+  }
+  if (!res.ok) throw new Error(`Claude ${res.status}: ${(await res.text()).slice(0, 180)}`);
+  const j = await res.json();
+  // Only the text after the last search is the answer ("I'll search for …" comes first).
+  const blocks: any[] = j.content || [];
+  const lastTool = blocks.map((b) => b.type).lastIndexOf("web_search_tool_result");
+  let text = "";
+  const sources: Raw["sources"] = [];
+  blocks.forEach((b, i) => {
+    if (b.type !== "text" || i < lastTool) return;
+    text += b.text || "";
+    for (const c of b.citations || []) if (c.url) sources.push({ url: c.url, title: c.title });
+  });
+  const u = j.usage || {};
+  const cost = (u.server_tool_use?.web_search_requests || 0) * 0.01 + (u.input_tokens || 0) * (1 / 1e6) + (u.output_tokens || 0) * (5 / 1e6);
+  return { text: text.trim(), sources: dedupe(sources), cost };
+}
+
 function dedupe(s: { url: string; title?: string }[]) {
   const seen = new Set<string>();
   return s.filter((x) => (seen.has(x.url) ? false : (seen.add(x.url), true))).slice(0, 8);
@@ -346,12 +573,13 @@ async function summarize(input: MirrorInput, answers: MirrorAnswer[]): Promise<{
     .join("\n");
   const body = answers
     .filter((a) => a.text)
-    .map((a, i) => `[${i + 1}] ${a.engine === "chatgpt" ? "ChatGPT" : "Gemini"} · ${a.kind} · vprašanje: ${a.q}\n${a.text.slice(0, 1500)}`)
+    .map((a, i) => `[${i + 1}] ${ENGINE_LABEL[a.engine]} · ${a.kind} · vprašanje: ${a.q}\n${a.text.slice(0, input.kind === "DEEP" ? 700 : 1500)}`)
     .join("\n\n");
-  const full = input.kind === "FULL";
+  const full = input.kind !== "QUICK";
+  const used = Array.from(new Set(answers.map((a) => a.engine)));
   const prompt = `Pregledaš odgovore AI asistentov o lokalnem podjetju.\n\nZNANI PODATKI O PODJETJU:\n${known}\n\nODGOVORI:\n${body}\n\n` +
     `Vrni JSON: {"competitors":[{"name":"ime drugega ponudnika","mentions":število odgovorov}],` +
-    `"brand":{"chatgpt":"known|unknown|wrong","gemini":"known|unknown|wrong"},` +
+    `"brand":{${used.map((e) => `"${e}":"known|unknown|wrong"`).join(",")}},` +
     `"wrongFacts":["kratek opis napačnega podatka, npr. 'Gemini navaja star telefon 01 234 5678'"],` +
     `"summary":"${full ? "3–4 stavki" : "1–2 stavka"} v slovenščini za prodajalca: kako vidno je podjetje v AI odgovorih in kdo je omenjen namesto njega",` +
     `"talkingPoints":[${full ? '"3 kratke točke, ki jih prodajalec pove stranki na sestanku (konkretno, brez pretiravanja)"' : ""}]}\n` +
@@ -359,7 +587,7 @@ async function summarize(input: MirrorInput, answers: MirrorAnswer[]): Promise<{
     `brand: "known", če asistent pravilno pozna podjetje; "unknown", če ga ne najde ali ga zamenja z drugim; "wrong", če navaja napačne podatke. ` +
     `wrongFacts samo, kjer se odgovor jasno razlikuje od znanih podatkov ali si sam s sabo nasprotuje; ne ugibaj. Ne izmišljuj si številk.`;
   try {
-    const res = await withTimeout(45_000, (signal) =>
+    const res = await withTimeout(90_000, (signal) =>
       fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         signal,
@@ -367,7 +595,7 @@ async function summarize(input: MirrorInput, answers: MirrorAnswer[]): Promise<{
         body: JSON.stringify({
           model: EXTRACT_MODEL(),
           response_format: { type: "json_object" },
-          max_tokens: 900,
+          max_tokens: 1200,
           messages: [{ role: "user", content: prompt }],
         }),
         cache: "no-store",
@@ -386,7 +614,7 @@ async function summarize(input: MirrorInput, answers: MirrorAnswer[]): Promise<{
         .map((c: any) => ({ name: String(c.name).slice(0, 80), mentions: Math.max(1, Math.round(Number(c.mentions) || 1)) }))
         .sort((a: { mentions: number }, b: { mentions: number }) => b.mentions - a.mentions),
       brand: Object.fromEntries(
-        (["chatgpt", "gemini"] as const).filter((e) => answers.some((a) => a.engine === e && a.text)).filter((e) => ["known", "unknown", "wrong"].includes(p.brand?.[e])).map((e) => [e, p.brand[e]])
+        used.filter((e) => answers.some((a) => a.engine === e && a.text)).filter((e) => ["known", "unknown", "wrong"].includes(p.brand?.[e])).map((e) => [e, p.brand[e]])
       ),
       wrongFacts: (Array.isArray(p.wrongFacts) ? p.wrongFacts : []).map((x: any) => String(x).slice(0, 200)).slice(0, 8),
       summary: String(p.summary || "").slice(0, 900),
@@ -411,6 +639,7 @@ export async function mirrorBudget(userId: string) {
   const limit = Number(process.env.AI_MIRROR_MONTHLY_LIMIT_EUR || 25) || 25;
   const quickLimit = Number(process.env.AI_MIRROR_DAILY_QUICK || 30) || 30;
   const fullLimit = Number(process.env.AI_MIRROR_DAILY_FULL || 6) || 6;
+  const deepLimit = Number(process.env.AI_MIRROR_DAILY_DEEP || 10) || 10;
   const used = (k: string) => today.find((t) => t.kind === k)?._count || 0;
   return {
     monthEur: Math.round((month._sum.costEur || 0) * 100) / 100,
@@ -418,19 +647,22 @@ export async function mirrorBudget(userId: string) {
     limitEur: limit,
     quickLeft: Math.max(0, quickLimit - used("QUICK")),
     fullLeft: Math.max(0, fullLimit - used("FULL")),
+    deepLeft: Math.max(0, deepLimit - used("DEEP")),
   };
 }
 
 // ─── Run ──────────────────────────────────────────────────────────────────
 
+/** Starts a run. QUICK and FULL wait for the answers; DEEP (≈ 90 answers, a few minutes) continues in the background. */
 export async function runMirror(input: MirrorInput, user: { id: string; name: string } | null) {
-  const engines = mirrorEngines();
+  const engines = mirrorEngines(input.kind);
   if (!engines.length) throw new Error("AI Mirror ni nastavljen: na strežniku manjkata OPENAI_API_KEY in GEMINI_API_KEY.");
   if (user) {
     const b = await mirrorBudget(user.id);
     if (b.monthEur >= b.limitEur) throw new Error(`Mesečni proračun za AI Mirror (${b.limitEur} €) je porabljen. Administrator ga lahko poveča.`);
     if (input.kind === "QUICK" && b.quickLeft <= 0) throw new Error("Danes ste porabili vse hitre preglede. Poskusite jutri.");
     if (input.kind === "FULL" && b.fullLeft <= 0) throw new Error("Danes ste porabili vse celovite analize. Poskusite jutri.");
+    if (input.kind === "DEEP" && b.deepLeft <= 0) throw new Error("Danes ste porabili vse polne meritve. Poskusite jutri.");
   } else {
     // Automatic runs (website inquiries): same monthly budget, plus a daily cap.
     const now = new Date();
@@ -447,11 +679,12 @@ export async function runMirror(input: MirrorInput, user: { id: string; name: st
   }
 
   // A delivery client keeps the same questions every month, so measurements are comparable.
-  let queries = buildQueries(input);
-  if (input.geoClientId && input.kind === "FULL") {
-    const first = await prisma.aiMirrorRun.findFirst({ where: { geoClientId: input.geoClientId, kind: "FULL", status: "DONE" }, orderBy: { createdAt: "asc" } });
+  let queries: MirrorQuery[] | null = null;
+  if (input.geoClientId && input.kind !== "QUICK") {
+    const first = await prisma.aiMirrorRun.findFirst({ where: { geoClientId: input.geoClientId, kind: input.kind, status: "DONE" }, orderBy: { createdAt: "asc" } });
     if (first && Array.isArray(first.queries) && (first.queries as unknown[]).length) queries = first.queries as unknown as MirrorQuery[];
   }
+  if (!queries) queries = await queriesFor(input);
 
   const run = await prisma.aiMirrorRun.create({
     data: {
@@ -471,18 +704,28 @@ export async function runMirror(input: MirrorInput, user: { id: string; name: st
     },
   });
 
+  const work = async () => {
   try {
-    const jobs = queries.flatMap((q) => engines.map((engine) => ({ q, engine })));
+    const jobs = queries!.flatMap((q) => engines.map((engine) => ({ q, engine })));
     let cost = 0;
-    const answers = await pool(jobs, 6, async ({ q, engine }): Promise<MirrorAnswer> => {
+    const answers = await pool(jobs, input.kind === "DEEP" ? 9 : 6, async ({ q, engine }): Promise<MirrorAnswer> => {
       try {
-        const r = engine === "chatgpt" ? await askChatGPT(q.q, input.city) : await askGemini(q.q);
+        const r =
+          engine === "chatgpt"
+            ? await askChatGPT(q.q, input.city)
+            : engine === "gemini"
+              ? await askGemini(q.q)
+              : engine === "perplexity"
+                ? await askPerplexity(q.q)
+                : await askClaude(q.q, input.city);
         cost += r.cost;
         const host = domainOf(input.website);
         return {
           engine,
           q: q.q,
           kind: q.kind,
+          lang: q.lang,
+          intent: q.intent,
           text: r.text,
           sources: r.sources,
           mentioned: mentions(r.text, input.company, input.website),
@@ -490,7 +733,7 @@ export async function runMirror(input: MirrorInput, user: { id: string; name: st
           siteCited: !!host && r.sources.some((s) => (domainOf(s.url) || "").endsWith(host) || (s.title || "").toLowerCase().includes(host)),
         };
       } catch (e: any) {
-        return { engine, q: q.q, kind: q.kind, text: "", sources: [], mentioned: false, position: null, siteCited: false, error: String(e?.message || e).slice(0, 200) };
+        return { engine, q: q.q, kind: q.kind, lang: q.lang, intent: q.intent, text: "", sources: [], mentioned: false, position: null, siteCited: false, error: String(e?.message || e).slice(0, 200) };
       }
     });
     const ok = answers.filter((a) => !a.error);
@@ -510,5 +753,8 @@ export async function runMirror(input: MirrorInput, user: { id: string; name: st
   } catch (e: any) {
     await prisma.aiMirrorRun.update({ where: { id: run.id }, data: { status: "FAILED", error: String(e?.message || e).slice(0, 500) } });
   }
+  };
+  if (input.kind === "DEEP") work().catch(() => {});
+  else await work();
   return run.id;
 }
