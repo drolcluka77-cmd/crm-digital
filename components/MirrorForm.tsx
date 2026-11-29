@@ -21,17 +21,20 @@ export default function MirrorForm({
   basePath,
   budget,
   compact = false,
+  allowDeep = false,
 }: {
   prefill?: MirrorPrefill;
   basePath: string; // where results live, e.g. "/crm/mirror"
   budget: { quickLeft: number; fullLeft: number; deepLeft?: number; monthEur: number; limitEur: number; engines: string[]; deepEngines?: string[] };
   compact?: boolean;
+  allowDeep?: boolean; // staff: full measurement also without a delivery client
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<null | "QUICK" | "FULL" | "DEEP">(null);
   const [error, setError] = useState<string | null>(null);
   const [showQueries, setShowQueries] = useState(false);
   const delivery = !!prefill.geoClientId;
+  const deep = delivery || allowDeep;
 
   async function go(kind: "QUICK" | "FULL" | "DEEP", form: HTMLFormElement) {
     if (!form.reportValidity()) return;
@@ -109,8 +112,8 @@ export default function MirrorForm({
             {busy === "QUICK" ? "Sprašujem ChatGPT in Gemini … (≈ 30 s)" : "⚡ Hiter pregled"}
           </button>
         )}
-        {delivery && (
-          <button type="button" className="btn-primary" disabled={!!busy || (budget.deepLeft ?? 0) <= 0} onClick={(e) => go("DEEP", e.currentTarget.form!)}>
+        {deep && (
+          <button type="button" className={delivery ? "btn-primary" : "btn-secondary"} disabled={!!busy || (budget.deepLeft ?? 0) <= 0} onClick={(e) => go("DEEP", e.currentTarget.form!)}>
             {busy === "DEEP" ? "Pripravljam vprašanja …" : "Polna meritev: 30 vprašanj, 6 jezikov"}
           </button>
         )}
@@ -120,9 +123,10 @@ export default function MirrorForm({
         {error && <span className="text-sm text-rose-600">{error}</span>}
       </div>
       <p className="text-xs text-black/45">
-        {delivery
-          ? `Polna meritev: 28 vprašanj strank v 6 jezikih + poznavanje podjetja in podatki, ${(budget.deepEngines || budget.engines).join(" + ")}, teče v ozadju 3–5 min (še ${budget.deepLeft ?? 0} danes). Za primerjavo skozi mesece uporablja ista vprašanja kot prva polna meritev. `
-          : `Hiter pregled: 3 vprašanja, med klicem (še ${budget.quickLeft} danes). `}
+        {deep
+          ? `Polna meritev: 28 vprašanj strank v 6 jezikih + poznavanje podjetja in podatki, ${(budget.deepEngines || budget.engines).join(" + ")}, teče v ozadju 3–5 min (še ${budget.deepLeft ?? 0} danes). ${delivery ? "Za primerjavo skozi mesece uporablja ista vprašanja kot prva polna meritev. " : ""}`
+          : ""}
+        {delivery ? "" : `Hiter pregled: 3 vprašanja, med klicem (še ${budget.quickLeft} danes). `}
         {delivery ? "Krajša meritev" : "Celovita analiza"}: 8 vprašanj, ki jih AI napiše za to podjetje, konkurenti, napačni podatki{delivery ? "" : " in točke za sestanek"} (še {budget.fullLeft} danes).
         {" "}Uporablja {budget.engines.join(" + ")} s spletnim iskanjem. Ta mesec porabljeno {budget.monthEur.toLocaleString("sl-SI")} € od {budget.limitEur} €.
       </p>

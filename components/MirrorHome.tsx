@@ -20,10 +20,10 @@ export default async function MirrorHome({
   const [budget, runs] = await Promise.all([
     mirrorBudget(user.id),
     prisma.aiMirrorRun.findMany({
-      where: everyone ? { geoClientId: null } : { userId: user.id, geoClientId: null },
+      where: everyone ? {} : { userId: user.id, geoClientId: null },
       orderBy: { createdAt: "desc" },
       take: 25,
-      select: { id: true, kind: true, status: true, company: true, city: true, score: true, createdAt: true, userName: true },
+      select: { id: true, kind: true, status: true, company: true, city: true, score: true, createdAt: true, userName: true, geoClientId: true },
     }),
   ]);
   return (
@@ -31,13 +31,14 @@ export default async function MirrorHome({
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">AI Mirror</h1>
         <p className="text-black/60 mt-1 text-sm max-w-2xl">
-          Kaj ChatGPT in Gemini povesta strankam o podjetju. <b>Hiter pregled</b> zaženite med klicem in stranki povejte, kdo je omenjen
+          Kaj AI asistenti povedo strankam o podjetju. <b>Hiter pregled</b> zaženite med klicem in stranki povejte, kdo je omenjen
           namesto nje. <b>Celovito analizo</b> naredite pred sestankom — dobite konkurente, napačne podatke in točke za pogovor.
         </p>
       </div>
       <MirrorForm
         basePath={basePath}
-        budget={{ ...budget, engines: mirrorEngines("FULL").map((e) => ENGINE_LABEL[e]) }}
+        allowDeep={everyone}
+        budget={{ ...budget, engines: mirrorEngines("FULL").map((e) => ENGINE_LABEL[e]), deepEngines: mirrorEngines("DEEP").map((e) => ENGINE_LABEL[e]) }}
         prefill={
           customer
             ? { company: customer.company || customer.name, city: customer.city, website: customer.website, phone: customer.phone, customerId: customer.id }
@@ -62,6 +63,7 @@ export default async function MirrorHome({
                     {r.company}
                   </Link>
                   <span className="text-black/40"> · {r.city}{everyone && r.userName ? ` · ${r.userName}` : ""}</span>
+                  {r.geoClientId && <span className="ml-2 text-[11px] rounded bg-black/5 px-1.5 py-0.5 text-black/50">izvedba</span>}
                 </td>
                 <td className="px-3 py-2.5">{r.kind === "DEEP" ? "Polna meritev" : r.kind === "FULL" ? "Celovita" : "Hiter"}</td>
                 <td className="px-3 py-2.5">{r.status === "DONE" ? `${r.score ?? 0} %` : r.status === "FAILED" ? "napaka" : "teče …"}</td>

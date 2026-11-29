@@ -58,7 +58,8 @@ export async function startMirror(fd: FormData): Promise<{ id?: string; error?: 
       keySearches: (card.keySearches || []).filter(Boolean),
     };
   }
-  if (kind === "DEEP" && !geoClientId) return { error: "Polna meritev je samo za stranke Mr. Picked v izvedbi." };
+  if (kind === "DEEP" && !geoClientId && user.role !== "ADMIN" && user.role !== "MANAGER")
+    return { error: "Polna meritev je za stranke Mr. Picked v izvedbi in za administratorje." };
   if (!company || !city || !category) return { error: "Vpišite ime podjetja, kraj in dejavnost." };
   const bad = categoryProblem(category, company, website);
   if (bad) return { error: bad };
