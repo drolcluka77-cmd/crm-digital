@@ -238,6 +238,8 @@ async function generateQueries(
     `- Pokrij različne namene: splošno iskanje; konkretna storitev ali izdelek iz ponudbe; težava, ki jo podjetje reši; ` +
     `okoliščine (čas, nujnost, odprto ob vikendih, blizu znane točke v kraju, parkiranje, dostop); za koga (družina, par, podjetje, turist, starejši); ` +
     `primerjava in izbira (najbolje ocenjen, zanesljiv, ugoden, kakovosten); priložnost (rojstni dan, poslovno kosilo, prvi obisk).\n` +
+    `- Namene uporabi samo, kjer so za to dejavnost naravni (priložnost ima smisel pri restavraciji, ne pri slikopleskarju). Nič prisiljenega ali izmišljenega.\n` +
+    `- Vsaj polovica vprašanj naj bo pogostih — takih, ki jih vsak mesec postavi veliko ljudi; ostala bolj specifična.\n` +
     `- Vsako vprašanje mora biti takšno, da bi bilo to podjetje upravičeno med odgovori. Ne sprašuj po stvareh, ki jih podjetje ne ponuja.\n` +
     `- Vsako vprašanje omeni kraj ali bližnjo okolico, da je odgovor lokalen.\n` +
     `- Tuji jeziki: tako, kot vpraša turist ali tujec, ki je v kraju ali ga načrtuje obiskati; naravno v tem jeziku, ne dobesedni prevod.\n` +
@@ -710,14 +712,20 @@ export async function runMirror(input: MirrorInput, user: { id: string; name: st
     let cost = 0;
     const answers = await pool(jobs, input.kind === "DEEP" ? 9 : 6, async ({ q, engine }): Promise<MirrorAnswer> => {
       try {
-        const r =
+        const ask = () =>
           engine === "chatgpt"
-            ? await askChatGPT(q.q, input.city)
+            ? askChatGPT(q.q, input.city)
             : engine === "gemini"
-              ? await askGemini(q.q)
+              ? askGemini(q.q)
               : engine === "perplexity"
-                ? await askPerplexity(q.q)
-                : await askClaude(q.q, input.city);
+                ? askPerplexity(q.q)
+                : askClaude(q.q, input.city);
+        // One retry for temporary errors (overloaded, rate limit, server error).
+        const r = await ask().catch(async (e: any) => {
+          if (!/\b(429|5\d\d)\b|abort/i.test(String(e?.message || e))) throw e;
+          await new Promise((ok) => setTimeout(ok, 3000));
+          return ask();
+        });
         cost += r.cost;
         const host = domainOf(input.website);
         return {
