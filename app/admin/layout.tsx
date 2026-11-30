@@ -66,6 +66,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     {
       heading: "Sales",
       items: [
+        { href: "/admin/customers", label: "Team customers", icon: <UsersIcon className={ic} /> },
         { href: "/admin/lead-finder", label: "Lead finder", icon: <SparkIcon className={ic} /> },
         { href: "/admin/mirror", label: "AI Mirror", icon: <SparkIcon className={ic} /> },
         { href: "/admin/leads", label: "Lead pools", icon: <SparkIcon className={ic} /> },

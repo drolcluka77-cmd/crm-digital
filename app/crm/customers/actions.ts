@@ -11,6 +11,7 @@ import { getAccessibleProductIds, getSellableProductIds, canAccessMaterial } fro
 import { fillTemplate } from "@/lib/templates";
 import { insertLeads, type LeadRow } from "@/lib/leads";
 import { logActivity } from "@/lib/activity";
+import { notify, supervisorsOf } from "@/lib/notify";
 import { acceptWarmLead, passWarmLead } from "@/lib/warm-leads";
 import { readPrivateFile } from "@/lib/upload";
 import { getBaseUrl } from "@/lib/url";
@@ -30,6 +31,23 @@ const opt = (fd: FormData, key: string) => str(fd, key) || null;
 /** Attachments above this go as links only (most mail servers cap at ~20–25 MB). */
 const MAX_ATTACH_BYTES = 10 * 1024 * 1024;
 const SHARE_LINK_DAYS = 90;
+
+/** A meeting was booked: tell the seller's manager (or the admins) so they can prepare and look at the AI analysis. */
+async function meetingBooked(user: CurrentUser, customerId: string, at?: Date | null) {
+  try {
+    const c = await prisma.customer.findUnique({ where: { id: customerId }, select: { name: true, company: true, city: true } });
+    if (!c) return;
+    const when = at ? at.toLocaleString("sl-SI", { timeZone: "Europe/Ljubljana", dateStyle: "full", timeStyle: "short" }) : null;
+    await notify(await supervisorsOf(user.id), {
+      type: "MEETING_BOOKED",
+      title: `${user.name} je dogovoril(a) sestanek: ${c.company || c.name}`,
+      body: [when, c.city].filter(Boolean).join(" · ") || null,
+      link: `/admin/customers/${customerId}`,
+    });
+  } catch {
+    // never block the seller's action
+  }
+}
 
 function parseDate(raw: string): Date | null {
   if (!raw) return null;
@@ -190,6 +208,7 @@ export async function updateCustomer(formData: FormData): Promise<ActionResult> 
       `${LEAD_STATUS_LABEL[existing.status] || existing.status} → ${LEAD_STATUS_LABEL[parsed.data.status]}`
     );
   }
+  if (existing.status !== parsed.data.status && parsed.data.status === "DEMO_SCHEDULED") await meetingBooked(user, id, existing.demoAt);
   revalidateCustomer(id);
   return { success: "Saved." };
 }
@@ -225,6 +244,7 @@ export async function quickUpdateCustomer(
       "STATUS_CHANGE",
       `${LEAD_STATUS_LABEL[existing.status] || existing.status} → ${LEAD_STATUS_LABEL[data.status]}`
     );
+    if (data.status === "DEMO_SCHEDULED") await meetingBooked(user, id, existing.demoAt);
   }
   revalidateCustomer(id);
 }
@@ -260,6 +280,7 @@ export async function addActivity(formData: FormData): Promise<ActionResult> {
         "STATUS_CHANGE",
         `${LEAD_STATUS_LABEL[existing.status] || existing.status} → ${LEAD_STATUS_LABEL[data.status]}`
       );
+      if (data.status === "DEMO_SCHEDULED") await meetingBooked(user, customerId, existing.demoAt);
     }
   }
   revalidateCustomer(customerId);
@@ -529,6 +550,7 @@ export async function scheduleDemo(customerId: string, when: string, note: strin
   });
   const label = at.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
   await logActivity(customerId, user.id, "DEMO_BOOKED", `Demo scheduled for ${label}${note.trim() ? ` — ${note.trim()}` : ""}`);
+  await meetingBooked(user, customerId, at);
   revalidateCustomer(customerId);
   return { success: `Demo scheduled for ${label}.` };
 }
