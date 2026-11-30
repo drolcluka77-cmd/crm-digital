@@ -8,7 +8,7 @@ import { timeAgo } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-const when = (d: Date) => d.toLocaleString("sl-SI", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+const when = (d: Date) => d.toLocaleString("sl-SI", { timeZone: "Europe/Ljubljana", weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 
 export default async function TeamCustomersPage({ searchParams }: { searchParams: { seller?: string; status?: string; q?: string } }) {
   const user = await requireStaff();
@@ -69,7 +69,10 @@ export default async function TeamCustomersPage({ searchParams }: { searchParams
                   {c.city ? `${c.city} · ` : ""}
                   {c.owner?.name}
                 </span>
-                {score.has(c.id) && <span className="ml-auto text-sm text-brand-600">AI vidnost {score.get(c.id) ?? 0} %</span>}
+                <span className="ml-auto flex items-center gap-4 text-sm">
+                  {score.has(c.id) && <span className="text-brand-600">AI vidnost {score.get(c.id) ?? 0} %</span>}
+                  {c.meetingUrl && <span className="text-emerald-700">🎥 Meet</span>}
+                </span>
               </Link>
             ))}
           </div>

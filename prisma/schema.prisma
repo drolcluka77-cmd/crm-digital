@@ -227,6 +227,8 @@ model Customer {
   nextFollowUpAt DateTime?
   lastContactAt  DateTime?
   demoAt         DateTime? // next scheduled demo
+  meetingUrl      String? // video link of the next meeting (Google Meet from Calendly)
+  meetingEventUri String? // Calendly scheduled event of that meeting
   bookingToken   String?   @unique // tracked booking link /b/<token>
   // null owner = unassigned lead sitting in a lead pool
   ownerId        String?

@@ -41,7 +41,7 @@ export default async function TeamCustomerPage({ params }: { params: { id: strin
     ["Kraj", [c.city, c.country].filter(Boolean).join(", ") || null],
     ["Segment", c.segment],
     ["Vir", c.source],
-    ["Sestanek", c.demoAt ? c.demoAt.toLocaleString("sl-SI", { dateStyle: "full", timeStyle: "short" }) : null],
+    ["Sestanek", c.demoAt ? c.demoAt.toLocaleString("sl-SI", { timeZone: "Europe/Ljubljana", dateStyle: "full", timeStyle: "short" }) : null],
     ["Naslednji korak", c.nextFollowUpAt ? formatDate(c.nextFollowUpAt) : null],
     ["Dodano", formatDate(c.createdAt)],
   ];
@@ -62,9 +62,16 @@ export default async function TeamCustomerPage({ params }: { params: { id: strin
             {c.owner?.phone ? ` · ${c.owner.phone}` : ""}
           </p>
         </div>
-        <Link href={`/admin/mirror?customer=${c.id}`} className="btn-primary">
-          ✨ Nova AI analiza
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          {c.meetingUrl && c.demoAt && c.demoAt.getTime() > Date.now() - 3 * 3_600_000 && (
+            <a href={c.meetingUrl} target="_blank" rel="noreferrer" className="btn-secondary">
+              🎥 Pridruži se sestanku
+            </a>
+          )}
+          <Link href={`/admin/mirror?customer=${c.id}`} className="btn-primary">
+            ✨ Nova AI analiza
+          </Link>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

@@ -177,6 +177,11 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
                 {customer.website.replace(/^https?:\/\//, "")}
               </a>
             )}
+            {customer.meetingUrl && customer.demoAt && customer.demoAt.getTime() > Date.now() - 3 * 3_600_000 && (
+              <a href={customer.meetingUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 font-medium text-emerald-700 hover:underline">
+                🎥 Sestanek {customer.demoAt.toLocaleString("sl-SI", { timeZone: "Europe/Ljubljana", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}
+              </a>
+            )}
             <Link href={`/crm/mirror?customer=${customer.id}`} className="flex items-center gap-1.5 text-brand-600 hover:underline">
               ✨ AI Mirror
             </Link>

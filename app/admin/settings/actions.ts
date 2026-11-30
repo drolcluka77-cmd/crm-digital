@@ -123,3 +123,19 @@ export async function changeOwnPassword(formData: FormData): Promise<ActionResul
 
   return { success: "Password updated." };
 }
+
+/** Admin: subscribe this CRM to Calendly bookings (needs CALENDLY_TOKEN and BOOKING_WEBHOOK_SECRET in Railway). */
+export async function connectCalendlyAction(): Promise<{ error?: string; success?: string }> {
+  await requireAdmin();
+  if (!process.env.CALENDLY_TOKEN) return { error: "V Railway manjka CALENDLY_TOKEN." };
+  if (!process.env.BOOKING_WEBHOOK_SECRET) return { error: "V Railway manjka BOOKING_WEBHOOK_SECRET." };
+  const { connectCalendly } = await import("@/lib/calendly");
+  const { getBaseUrl } = await import("@/lib/url");
+  try {
+    const st = await connectCalendly(`${getBaseUrl()}/api/webhooks/booking?secret=${encodeURIComponent(process.env.BOOKING_WEBHOOK_SECRET)}`);
+    revalidatePath("/admin/settings");
+    return st.ours ? { success: `Povezano s Calendly (${st.email}).` } : { error: "Calendly ni potrdil povezave." };
+  } catch (e: any) {
+    return { error: String(e?.message || e).slice(0, 300) };
+  }
+}
