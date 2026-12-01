@@ -33,7 +33,7 @@ export default function LeadFinderManager(props: {
   availableByProduct: { name: string; count: number }[];
   products: { id: string; name: string }[];
   rules: Rule[];
-  sellers: { id: string; name: string; quota: number | null; open: number; claimed: number }[];
+  sellers: { id: string; name: string; quota: number | null; open: number; claimed: number; today: number }[];
   filters: { q: string; status: string; product: string };
   prospects: { id: string; name: string; town: string | null; legalForm: string | null; product: string | null; keyword: string | null; segment: string | null; status: string; who: string | null; phone: string | null; email: string | null; reason: string | null }[];
 }) {
@@ -250,6 +250,7 @@ export default function LeadFinderManager(props: {
               <tr className="text-left text-xs text-black/40 border-b border-black/5">
                 <th className="px-5 py-2 font-medium">Seller</th>
                 <th className="px-3 py-2 font-medium">Per product per day</th>
+                <th className="px-3 py-2 font-medium">Given today</th>
                 <th className="px-3 py-2 font-medium">Open now</th>
                 <th className="px-3 py-2 font-medium">Claimed</th>
               </tr>
@@ -272,6 +273,7 @@ export default function LeadFinderManager(props: {
                       }}
                     />
                   </td>
+                  <td className="px-3 py-2">{u.today}</td>
                   <td className="px-3 py-2">{u.open}</td>
                   <td className="px-3 py-2">{u.claimed}</td>
                 </tr>

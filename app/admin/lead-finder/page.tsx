@@ -18,7 +18,7 @@ export default async function LeadFinderPage({ searchParams }: { searchParams: {
   const status = searchParams.status || "ALL";
   const product = searchParams.product || "ALL";
 
-  const [settings, products, rules, byStatus, byProduct, sellers, openRecs, claimed, lookupsToday, list] = await Promise.all([
+  const [settings, products, rules, byStatus, byProduct, sellers, openRecs, claimed, lookupsToday, list, givenToday] = await Promise.all([
     getSettings(),
     prisma.product.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { sortOrder: "asc" } }),
     prisma.prospectRule.findMany({ include: { product: { select: { name: true } } }, orderBy: [{ priority: "desc" }, { createdAt: "asc" }] }),
@@ -38,6 +38,7 @@ export default async function LeadFinderPage({ searchParams }: { searchParams: {
       orderBy: [{ updatedAt: "desc" }],
       take: 60,
     }),
+    prisma.prospect.groupBy({ by: ["recommendedToId"], where: { recommendedToId: { in: sellerIds }, recommendedAt: { gte: startOfToday } }, _count: { _all: true } }),
   ]);
 
   const statusCounts: Record<string, number> = {};
@@ -80,6 +81,7 @@ export default async function LeadFinderPage({ searchParams }: { searchParams: {
         quota: s.prospectQuota,
         open: openRecs.find((o) => o.recommendedToId === s.id)?._count._all || 0,
         claimed: claimed.find((o) => o.claimedById === s.id)?._count._all || 0,
+        today: givenToday.find((o) => o.recommendedToId === s.id)?._count._all || 0,
       }))}
       filters={{ q, status, product }}
       prospects={list.map((p) => ({

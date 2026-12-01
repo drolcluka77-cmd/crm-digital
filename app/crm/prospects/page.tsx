@@ -24,6 +24,13 @@ export default async function ProspectsPage() {
   const [sellableIds, enabledIds] = await Promise.all([getSellableProductIds(user), recommendationProductIds(user)]);
   const groups = await leadGroupsFor(sellableIds);
   const allIds = groups.flatMap((g) => g.productIds);
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const today = await prisma.prospect.groupBy({
+    by: ["productId"],
+    where: { recommendedToId: user.id, recommendedAt: { gte: startOfToday }, productId: { in: allIds } },
+    _count: { _all: true },
+  });
   const available = await prisma.prospect.groupBy({
     by: ["productId", "segment"],
     where: { status: "NEW", productId: { in: allIds } },
@@ -43,6 +50,7 @@ export default async function ProspectsPage() {
       productIds: g.productIds.filter((id) => sellableIds.includes(id)),
       enabled: g.productIds.some((id) => enabledIds.includes(id)),
       open: prospects.filter((x) => groupOf(x.productId)?.key === g.key).length,
+      today: today.filter((x) => x.productId && g.productIds.includes(x.productId)).reduce((n, x) => n + x._count._all, 0),
       available: rows.reduce((n, r) => n + r._count._all, 0),
       segments: Array.from(segs.entries())
         .map(([name, count]) => ({ name, count }))

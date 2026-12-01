@@ -45,6 +45,7 @@ type Group = {
   productIds: string[];
   enabled: boolean;
   open: number;
+  today: number;
   available: number;
   segments: { name: string; count: number }[];
   chosen: string[];
@@ -201,7 +202,10 @@ export default function ProspectList({
         <div className="card p-10 text-center text-sm text-black/40">
           {tab !== "ALL" && (current?.available || 0) === 0
             ? t("No leads for this product yet — your manager can add keywords for it in Lead finder.")
-            : t("No recommended leads right now. New ones arrive every day.")}
+            : (tab === "ALL" ? active : current ? [current] : []).length > 0 &&
+                (tab === "ALL" ? active : [current!]).every((g) => g.today >= quota || g.available === 0)
+              ? `${t("You've had all of today's new leads")} (${quota} ${t("per product per day")}). ${t("New ones arrive tomorrow — or ask your manager for a higher daily limit.")}`
+              : t("No recommended leads right now. New ones arrive every day.")}
         </div>
       )}
 

@@ -698,4 +698,7 @@ export const SL: Record<string, string> = {
   "🔒 Quiz needed": "🔒 Potreben kviz",
   "🔥 Warm leads for you (": "🔥 Topli leadi zate (",
   "🔥 accept": "🔥 sprejmi",
+  "You've had all of today's new leads": "Danes si dobil(a) že vse nove leade",
+  "per product per day": "na produkt na dan",
+  "New ones arrive tomorrow — or ask your manager for a higher daily limit.": "Novi pridejo jutri, ali pa prosi vodjo za višjo dnevno mejo.",
 };
