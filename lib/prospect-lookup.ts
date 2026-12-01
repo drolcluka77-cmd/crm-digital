@@ -331,7 +331,6 @@ export async function lookupProspect(prospectId: string): Promise<{ error?: stri
   // 3. AI only as a fallback: when Google Places found no business profile (unless LOOKUP_AI_ALWAYS=1).
   //    With a site it reads the text; with nothing at all it searches the web.
   const aiNeeded = !r.google || process.env.LOOKUP_AI_ALWAYS === "1";
-  if (process.env.ANTHROPIC_API_KEY && !aiNeeded) r.notes.push("AI ni bil uporabljen: podjetje je najdeno na Google Zemljevidih.");
   if (process.env.ANTHROPIC_API_KEY && aiNeeded) {
     try {
       const needSearch = !r.website && !r.phone;
