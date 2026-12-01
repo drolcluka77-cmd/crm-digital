@@ -131,7 +131,8 @@ export function mirrorEngines(kind: MirrorKind = "FULL"): MirrorEngine[] {
   if (process.env.GEMINI_API_KEY) e.push("gemini");
   if (kind === "DEEP") {
     if (process.env.PERPLEXITY_API_KEY) e.push("perplexity");
-    else if (process.env.ANTHROPIC_API_KEY) e.push("claude");
+    // Claude only when explicitly allowed: the Anthropic key is meant for Lead finder.
+    else if (process.env.ANTHROPIC_API_KEY && process.env.AI_MIRROR_USE_CLAUDE === "1") e.push("claude");
   }
   return e;
 }

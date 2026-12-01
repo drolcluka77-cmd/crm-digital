@@ -19,6 +19,7 @@ type Idea = { title: string; brief: string; theme?: string };
 async function ask(prompt: string): Promise<Idea[]> {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error("AI is not set up: add ANTHROPIC_API_KEY to the server's variables.");
+  if (process.env.UGC_AI !== "1") throw new Error("AI ideas are turned off (set UGC_AI=1 to use the Anthropic key for UGC).");
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 90_000);
   try {

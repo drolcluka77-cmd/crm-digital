@@ -208,7 +208,7 @@ export async function GET(req: NextRequest) {
 
   // UGC: draft video ideas every Monday (if AI is set up and none exist for this week yet).
   let ugcIdeas = 0;
-  if (now.getDay() === 1 && process.env.ANTHROPIC_API_KEY) {
+  if (now.getDay() === 1 && process.env.ANTHROPIC_API_KEY && process.env.UGC_AI === "1") {
     const week = mondayOf(now);
     const existing = await prisma.ugcTask.count({ where: { ai: true, weekOf: { gte: week } } });
     if (!existing) {

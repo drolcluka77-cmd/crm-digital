@@ -288,7 +288,7 @@ export default function UgcAdmin(props: {
           </div>
           {!props.aiReady && (
             <p className="text-xs text-amber-700 mb-3">
-              AI ideas need ANTHROPIC_API_KEY in the server variables. Every Monday the daily job also creates draft ideas automatically.
+              AI ideas need ANTHROPIC_API_KEY and UGC_AI=1 in the server variables. Every Monday the daily job also creates draft ideas automatically.
             </p>
           )}
           <div className="card divide-y divide-black/5">

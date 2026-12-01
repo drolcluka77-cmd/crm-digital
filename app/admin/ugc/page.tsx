@@ -62,7 +62,7 @@ export default async function UgcAdminPage({ searchParams }: { searchParams: { t
     <UgcAdmin
       tab={searchParams.tab || "review"}
       isAdmin={user.role === "ADMIN"}
-      aiReady={!!process.env.ANTHROPIC_API_KEY}
+      aiReady={!!process.env.ANTHROPIC_API_KEY && process.env.UGC_AI === "1"}
       products={products}
       settings={{
         pay: settings.ugcVideoPay,
