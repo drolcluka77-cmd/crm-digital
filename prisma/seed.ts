@@ -325,6 +325,13 @@ Lep pozdrav,
     });
     console.log("Created 2 starter email templates.");
   }
+
+  // 1 Dec 2026: Dina Majič gets 50 recommended leads per product per day (only while no personal limit is set).
+  const dina = await prisma.user.updateMany({
+    where: { role: "SALES", name: { contains: "Dina", mode: "insensitive" }, prospectQuota: null },
+    data: { prospectQuota: 50 },
+  });
+  if (dina.count) console.log(`Lead quota 50/day set for ${dina.count} seller(s) named Dina.`);
 }
 
 main()
