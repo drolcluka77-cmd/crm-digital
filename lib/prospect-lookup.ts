@@ -156,11 +156,31 @@ const LEGAL_SUFFIX = /\b(d o o|d d|s p|k d|d n o|so p|z o o|gmbh)\b/g;
 function nameTokens(s: string): string[] {
   return normalize(s).replace(LEGAL_SUFFIX, " ").split(" ").filter((w) => w.length > 2);
 }
-function similarity(a: string, b: string): number {
-  const A = new Set(nameTokens(a));
-  const B = nameTokens(b);
-  if (!A.size || !B.length) return 0;
-  return B.filter((w) => A.has(w)).length / Math.min(A.size, B.length);
+/** Words that say what a business does, not who it is: they must not make two different companies "match". */
+const GENERIC = new Set(
+  (
+    "elektroinstalacije elektro instalacije instalacije instalaterstvo gradbenistvo gradnje gradbena gradbeno zakljucna dela storitve " +
+    "storitev trgovina trgovsko podjetje druzba prevozi prevozni transport avtoservis avtomehanika servis frizerstvo frizerski salon " +
+    "kozmetika kozmeticni gostinstvo gostilna restavracija picerija bar kavarna okrepcevalnica slascicarna pekarna mesarija " +
+    "racunovodstvo racunovodski svetovanje inzeniring projektiranje proizvodnja kovinska kovinarstvo mizarstvo mizarska " +
+    "keramika keramicarstvo slikopleskarstvo pleskarstvo vodovod ogrevanje klima stresni krovstvo kleparstvo fasade fasaderstvo " +
+    "cistilni ciscenje marketing agencija studio center zobna ordinacija ambulanta apartmaji turizem nepremicnine posredovanje " +
+    "slovenija ljubljana maribor celje kranj koper the and"
+  ).split(" ")
+);
+
+/**
+ * How well a Google listing name matches the registered name: the share of the registered name's
+ * distinctive words (names, brands — not trade words) found in the listing. "Haris Spahić s.p." vs
+ * "Spahić d.o.o." → 0.5, not a match.
+ */
+function similarity(registered: string, listing: string): number {
+  const all = nameTokens(registered);
+  const distinctive = all.filter((w) => !GENERIC.has(w));
+  const A = distinctive.length ? distinctive : all;
+  const B = new Set(nameTokens(listing));
+  if (!A.length || !B.size) return 0;
+  return A.filter((w) => B.has(w)).length / A.length;
 }
 
 // ─── Google Places ────────────────────────────────────────────────────────
@@ -186,18 +206,22 @@ async function googlePlaces(name: string, town: string | null, postalCode: strin
     if (!res.ok) throw new Error(`Google Places ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const json = await res.json();
     const places: any[] = json.places || [];
+    // A listing counts only if (nearly) all distinctive words of the registered name are in it AND it is in
+    // the same place (postal code or town). Otherwise we'd hand out another company's phone number.
     let best: any = null;
     let bestScore = 0;
     for (const p of places) {
-      let s = similarity(name, p.displayName?.text || "");
-      if (postalCode && String(p.formattedAddress || "").includes(postalCode)) s += 0.4;
-      else if (town && normalize(p.formattedAddress || "").includes(normalize(town))) s += 0.2;
-      if (s > bestScore) {
-        bestScore = s;
+      const sim = similarity(name, p.displayName?.text || "");
+      const addr = String(p.formattedAddress || "");
+      const samePlace = (postalCode && addr.includes(postalCode)) || (town && normalize(addr).includes(normalize(town)));
+      if (sim < 0.99 && !(sim >= 0.75 && nameTokens(name).filter((w) => !GENERIC.has(w)).length >= 4)) continue;
+      if (!samePlace) continue;
+      if (sim > bestScore) {
+        bestScore = sim;
         best = p;
       }
     }
-    if (!best || bestScore < 0.5) return null;
+    if (!best) return null;
     return {
       name: best.displayName?.text || "",
       address: best.formattedAddress || "",

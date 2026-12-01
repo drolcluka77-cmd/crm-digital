@@ -9,7 +9,7 @@ import { useT } from "@/components/LocaleProvider";
 type Lookup = {
   summary?: string | null;
   fit?: { productName: string | null; score: number | null; reason: string | null } | null;
-  google?: { mapsUrl: string | null; rating: number | null; reviews: number | null; category: string | null } | null;
+  google?: { name?: string; address?: string; mapsUrl: string | null; rating: number | null; reviews: number | null; category: string | null } | null;
   emailsFound?: string[];
   phonesFound?: string[];
   sources?: string[];
@@ -274,6 +274,13 @@ export default function ProspectList({
                       <span className="text-black/45">{t("Best fit:")}</span> {l.fit.productName}
                       {l.fit.score != null ? ` (${l.fit.score}/100)` : ""}
                       {l.fit.reason ? ` — ${l.fit.reason}` : ""}
+                    </div>
+                  )}
+                  {l.google?.name && (
+                    <div className="text-black/55 text-xs">
+                      {t("Google profile: ")}
+                      <b className="text-black/70">{l.google.name}</b>
+                      {l.google.address ? ` · ${l.google.address}` : ""}
                     </div>
                   )}
                   {l.google?.rating != null && (
