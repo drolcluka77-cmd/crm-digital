@@ -31,6 +31,7 @@ type Member = {
   name: string;
   email: string;
   phone: string | null;
+  locale: "sl" | "en";
   role: string;
   active: boolean;
   isMe: boolean;
@@ -134,6 +135,7 @@ export default function TeamManager({
                 {m.phone}
               </div>
             )}
+            <div className="text-xs text-black/45">CRM: {m.locale === "en" ? "English" : "Slovenščina"}</div>
             {m.role === "SALES" && m.commissionRate !== null && (
               <div className="text-xs text-emerald-700">Personal commission: {m.commissionRate}%</div>
             )}
@@ -407,6 +409,15 @@ function PersonForm({
           )}
         </div>
       )}
+
+      <div>
+        <label className="label">CRM language</label>
+        <select name="locale" defaultValue={member?.locale || "sl"} className="input">
+          <option value="sl">Slovenščina</option>
+          <option value="en">English</option>
+        </select>
+        <p className="text-xs text-black/40 mt-1">Language of the seller CRM and delivery area for this person. They can also change it under Account.</p>
+      </div>
 
       {member && canManageRoles && role === "SALES" && (
         <div>

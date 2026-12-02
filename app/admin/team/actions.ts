@@ -49,9 +49,10 @@ export async function createUser(formData: FormData): Promise<ActionResult> {
     return { error: "An account with that email already exists." };
   }
 
+  const locale = str(formData, "locale") === "en" ? "en" : "sl";
   const tempPassword = generateTempPassword();
   const user = await prisma.user.create({
-    data: { name, email, phone, role, managerId, passwordHash: await hashPassword(tempPassword), active: true },
+    data: { name, email, phone, role, managerId, locale, passwordHash: await hashPassword(tempPassword), active: true },
   });
 
   // Optionally give the new seller products straight away.
@@ -82,6 +83,8 @@ export async function updateUser(formData: FormData): Promise<ActionResult> {
   }
 
   const data: Record<string, unknown> = { name, email, phone };
+  const locale = str(formData, "locale");
+  if (locale === "sl" || locale === "en") data.locale = locale;
   if (actor.role === "ADMIN") {
     const rateRaw = str(formData, "commissionRate");
     data.commissionRate = rateRaw === "" ? null : Math.min(100, Math.max(0, Number(rateRaw) || 0));

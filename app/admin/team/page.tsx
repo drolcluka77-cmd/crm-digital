@@ -38,6 +38,7 @@ export default async function TeamPage() {
       name: u.name,
       email: u.email,
       phone: u.phone,
+      locale: u.locale === "en" ? "en" : "sl",
       role: u.role,
       active: u.active,
       isMe: u.id === actor.id,
